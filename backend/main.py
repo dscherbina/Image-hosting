@@ -8,6 +8,7 @@ import handlers
 
 ROUTES = {
     ("GET", "/api/health"): handlers.health,
+    ("POST", "/api/upload"): handlers.upload,
 }
 
 
