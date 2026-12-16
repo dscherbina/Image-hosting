@@ -2,9 +2,9 @@ import logging
 from http.server import BaseHTTPRequestHandler
 
 import config
+import db
 from multipart import parse_file
-from validators import unique_name, validate
-
+from validators import extract_extension, unique_name, validate
 
 def health(request: BaseHTTPRequestHandler):
     request.send_json({"success": True})
@@ -32,10 +32,22 @@ def upload(request: BaseHTTPRequestHandler):
         return
 
     filename = unique_name(original_name)
-    (config.IMAGES_DIR / filename).write_bytes(data)
-    logging.info(f"Зображення {filename} завантажено (оригінал: {original_name})")
+    file_type = extract_extension(original_name)
+    path = config.IMAGES_DIR / filename
+    path.write_bytes(data)
+
+    try:
+        image_id = db.save_metadata(filename, original_name, len(data), file_type)
+    except Exception:
+        path.unlink(missing_ok=True)
+        logging.exception(f"Не вдалося записати метадані для {filename}, файл видалено")
+        request.send_json({"error": "Помилка бази даних, файл не збережено"}, 500)
+        return
+
+    logging.info(f"Зображення {filename} завантажено (оригінал: {original_name}, id: {image_id})")
     request.send_json(
         {
+            "id": image_id,
             "filename": filename,
             "original_name": original_name,
             "url": f"/images/{filename}",
