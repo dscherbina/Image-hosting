@@ -54,3 +54,51 @@ def upload(request: BaseHTTPRequestHandler):
         },
         201,
     )
+
+def images_list(request: BaseHTTPRequestHandler):
+    try:
+        page = int(request.query.get("page", ["1"])[0])
+    except ValueError:
+        page = 1
+
+    rows, total, page, pages = db.get_images_page(page, config.PER_PAGE)
+    items = [
+        {
+            "id": row["id"],
+            "filename": row["filename"],
+            "original_name": row["original_name"],
+            "size_kb": round(row["size"] / 1024, 1),
+            "upload_time": row["upload_time"].strftime("%Y-%m-%d %H:%M:%S"),
+            "file_type": row["file_type"],
+            "url": f"/images/{row['filename']}",
+        }
+        for row in rows
+    ]
+    request.send_json(
+        {
+            "items": items,
+            "total": total,
+            "page": page,
+            "pages": pages,
+            "per_page": config.PER_PAGE,
+        }
+    )
+
+
+def delete_image(request: BaseHTTPRequestHandler):
+    image_id = int(request.params["id"])
+    filename = db.delete_image(image_id)
+
+    if filename is None:
+        logging.error(f"Видалення: зображення з id {image_id} не знайдено")
+        request.send_json({"error": "Зображення не знайдено"}, 404)
+        return
+
+    try:
+        (config.IMAGES_DIR / filename).unlink()
+    except FileNotFoundError:
+        logging.warning(f"Видалення: файл {filename} (id {image_id}) відсутній на диску")
+    else:
+        logging.info(f"Зображення {filename} (id {image_id}) видалено")
+
+    request.send_json({"success": True})

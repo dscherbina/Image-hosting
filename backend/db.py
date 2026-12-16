@@ -22,3 +22,37 @@ def save_metadata(filename: str, original_name: str, size: int, file_type: str) 
     with get_connection() as conn:
         row = conn.execute(query, (filename, original_name, size, file_type)).fetchone()
     return row[0]
+
+def get_images_page(page: int, per_page: int):
+    query = """
+        SELECT id, filename, original_name, size, upload_time, file_type
+        FROM images
+        ORDER BY upload_time DESC, id DESC
+        LIMIT %s OFFSET %s
+    """
+    with get_connection() as conn:
+        total = conn.execute("SELECT COUNT(*) FROM images").fetchone()[0]
+        pages = max(1, -(-total // per_page))
+        page = min(max(page, 1), pages)
+        rows = conn.execute(query, (per_page, (page - 1) * per_page)).fetchall()
+
+    items = [
+        {
+            "id": row[0],
+            "filename": row[1],
+            "original_name": row[2],
+            "size": row[3],
+            "upload_time": row[4],
+            "file_type": row[5],
+        }
+        for row in rows
+    ]
+    return items, total, page, pages
+
+
+def delete_image(image_id: int) -> str | None:
+    with get_connection() as conn:
+        row = conn.execute(
+            "DELETE FROM images WHERE id = %s RETURNING filename", (image_id,)
+        ).fetchone()
+    return row[0] if row else None

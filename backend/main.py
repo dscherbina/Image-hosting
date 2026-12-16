@@ -1,15 +1,18 @@
 import json
 import logging
+import re
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 import config
 import handlers
 
-ROUTES = {
-    ("GET", "/api/health"): handlers.health,
-    ("POST", "/api/upload"): handlers.upload,
-}
+ROUTES = [
+    ("GET", r"/api/health", handlers.health),
+    ("POST", r"/api/upload", handlers.upload),
+    ("GET", r"/api/images", handlers.images_list),
+    ("DELETE", r"/api/images/(?P<id>\d+)", handlers.delete_image),
+]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -19,12 +22,25 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self.dispatch("POST")
 
+    def do_DELETE(self):
+        self.dispatch("DELETE")
+
     def dispatch(self, method: str):
-        path = urlparse(self.path).path
-        func = ROUTES.get((method, path))
-        if func is None:
-            self.send_json({"error": f"Маршрут {method} {path} не знайдено"}, 404)
-            return
+        parsed = urlparse(self.path)
+        self.query = parse_qs(parsed.query)
+
+        for route_method, pattern, func in ROUTES:
+            if route_method != method:
+                continue
+            match = re.fullmatch(pattern, parsed.path)
+            if match:
+                self.params = match.groupdict()
+                self.run(func, method, parsed.path)
+                return
+
+        self.send_json({"error": f"Маршрут {method} {parsed.path} не знайдено"}, 404)
+
+    def run(self, func, method: str, path: str):
         try:
             func(self)
         except Exception:
