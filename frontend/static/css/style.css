@@ -329,3 +329,91 @@ body {
     font-size: 14px;
 }
 
+.images {
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: 40px 20px 100px;
+    color: #333;
+}
+
+.images__wrap {
+    overflow-x: auto;
+}
+
+.images__table {
+    width: 100%;
+    border-collapse: collapse;
+    background-color: #fff;
+    border-radius: 12px;
+    font-size: 14px;
+}
+
+.images__table th,
+.images__table td {
+    padding: 12px 16px;
+    text-align: left;
+    border-bottom: 1px solid #eef0f5;
+    word-break: break-word;
+}
+
+.images__table th {
+    color: #8a96b1;
+    font-weight: 500;
+}
+
+.images__link {
+    color: rgb(0, 96, 255);
+    text-decoration: none;
+}
+
+.images__link:hover {
+    text-decoration: underline;
+}
+
+.images__delete {
+    border: none;
+    border-radius: 7px;
+    background-color: #d93025;
+    color: #fff;
+    font-size: 12px;
+    padding: 8px 12px;
+    cursor: pointer;
+}
+
+.images__delete:hover {
+    opacity: 0.85;
+}
+
+.images__empty {
+    text-align: center;
+    color: rgb(11, 11, 11);
+    padding: 50px 0;
+}
+
+.pagination {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 16px;
+    padding-top: 24px;
+}
+
+.pagination__btn {
+    border: none;
+    border-radius: 7px;
+    background-color: rgb(0, 96, 255);
+    color: #fff;
+    padding: 10px 16px;
+    cursor: pointer;
+}
+
+.pagination__btn:disabled {
+    background-color: rgb(173, 192, 248);
+    cursor: not-allowed;
+}
+
+.pagination__info {
+    font-size: 14px;
+    color: #333;
+}
+

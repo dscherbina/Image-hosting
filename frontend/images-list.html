@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="uk">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Зображення</title>
+    <link rel="stylesheet" href="/static/css/reset.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+
+<body>
+    <section class="upload__intro">
+        <h2 class="upload__title">Завантажені зображення</h2>
+        <p class="upload__description">Усі файли, які є на сервері.</p>
+    </section>
+    <nav class="upload__tabs">
+        <button class="upload__tab" id="upload-tab-btn">Завантажити</button>
+        <button class="upload__tab upload__tab--active" id="images-tab-btn">Зображення</button>
+    </nav>
+    <section class="images">
+        <p class="upload__error" id="list-error" hidden></p>
+        <p class="images__empty" id="empty" hidden>Немає завантажених зображень</p>
+        <div class="images__wrap" id="table-wrap" hidden>
+            <table class="images__table">
+                <thead>
+                    <tr>
+                        <th>Назва файлу</th>
+                        <th>Оригінальна назва</th>
+                        <th>Розмір (КБ)</th>
+                        <th>Дата завантаження</th>
+                        <th>Тип файлу</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody id="rows"></tbody>
+            </table>
+        </div>
+        <nav class="pagination" id="pagination" hidden>
+            <button class="pagination__btn" id="prev">Попередня сторінка</button>
+            <span class="pagination__info" id="page-info"></span>
+            <button class="pagination__btn" id="next">Наступна сторінка</button>
+        </nav>
+    </section>
+    <script src="/static/js/images-list.js"></script>
+</body>
+
+</html>
