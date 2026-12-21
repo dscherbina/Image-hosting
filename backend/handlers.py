@@ -33,33 +33,33 @@ def upload(request: BaseHTTPRequestHandler):
         return
 
     image_hash = hashlib.sha256(data).hexdigest()
+    created = False
+    path = None
 
     try:
-        existing_filename = db.find_filename_by_hash(image_hash)
+        with db.get_connection() as conn:
+            db.lock_hash(conn, image_hash)
+            existing_filename = db.find_filename_by_hash(conn, image_hash)
+
+            if existing_filename is None:
+                filename = unique_name(original_name)
+                path = config.IMAGES_DIR / filename
+                created = True
+                path.write_bytes(data)
+            else:
+                filename = existing_filename
+                path = config.IMAGES_DIR / filename
+                if not path.exists():
+                    path.write_bytes(data)
+
+            file_type = extract_extension(filename)
+            image_id = db.save_metadata(
+                conn, filename, original_name, len(data), file_type, image_hash
+            )
     except Exception:
-        logging.exception(f"Не вдалося перевірити хеш для {original_name}")
-        request.send_json({"error": "Помилка бази даних, файл не збережено"}, 500)
-        return
-
-    created = existing_filename is None
-    if created:
-        filename = unique_name(original_name)
-        path = config.IMAGES_DIR / filename
-        path.write_bytes(data)
-    else:
-        filename = existing_filename
-        path = config.IMAGES_DIR / filename
-        if not path.exists():
-            path.write_bytes(data)
-
-    file_type = extract_extension(filename)
-
-    try:
-        image_id = db.save_metadata(filename, original_name, len(data), file_type, image_hash)
-    except Exception:
-        if created:
+        if created and path is not None:
             path.unlink(missing_ok=True)
-        logging.exception(f"Не вдалося записати метадані для {filename}")
+        logging.exception(f"Не вдалося зберегти {original_name}")
         request.send_json({"error": "Помилка бази даних, файл не збережено"}, 500)
         return
 

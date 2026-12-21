@@ -12,17 +12,18 @@ def get_connection():
         port=config.DB_PORT,
     )
 
+def lock_hash(conn, image_hash: str):
+    conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (image_hash,))
 
-def save_metadata(filename: str, original_name: str, size: int, file_type: str, image_hash: str) -> int:
+def save_metadata(conn, filename: str, original_name: str, size: int, file_type: str, image_hash: str) -> int:
     query = """
         INSERT INTO images (filename, original_name, size, file_type, image_hash)
         VALUES (%s, %s, %s, %s, %s)
         RETURNING id
     """
-    with get_connection() as conn:
-        row = conn.execute(
-            query, (filename, original_name, size, file_type, image_hash)
-        ).fetchone()
+    row = conn.execute(
+        query, (filename, original_name, size, file_type, image_hash)
+    ).fetchone()
     return row[0]
 
 def get_images_page(page: int, per_page: int):
@@ -54,6 +55,13 @@ def get_images_page(page: int, per_page: int):
 
 def delete_image(image_id: int) -> tuple[str, bool] | None:
     with get_connection() as conn:
+        found = conn.execute(
+            "SELECT image_hash FROM images WHERE id = %s", (image_id,)
+        ).fetchone()
+        if found is None:
+            return None
+        if found[0]:
+            lock_hash(conn, found[0])
         row = conn.execute(
             "DELETE FROM images WHERE id = %s RETURNING filename", (image_id,)
         ).fetchone()
@@ -64,9 +72,6 @@ def delete_image(image_id: int) -> tuple[str, bool] | None:
         ).fetchone()[0]
     return row[0], remaining == 0
 
-def find_filename_by_hash(image_hash: str) -> str | None:
-    with get_connection() as conn:
-        row = conn.execute(
-            "SELECT filename FROM images WHERE image_hash = %s LIMIT 1", (image_hash,)
-        ).fetchone()
+def find_filename_by_hash(conn, image_hash: str) -> str | None:
+    row = conn.execute("SELECT filename FROM images WHERE image_hash = %s LIMIT 1", (image_hash,)).fetchone()
     return row[0] if row else None
