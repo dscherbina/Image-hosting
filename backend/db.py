@@ -13,14 +13,16 @@ def get_connection():
     )
 
 
-def save_metadata(filename: str, original_name: str, size: int, file_type: str) -> int:
+def save_metadata(filename: str, original_name: str, size: int, file_type: str, image_hash: str) -> int:
     query = """
-        INSERT INTO images (filename, original_name, size, file_type)
-        VALUES (%s, %s, %s, %s)
+        INSERT INTO images (filename, original_name, size, file_type, image_hash)
+        VALUES (%s, %s, %s, %s, %s)
         RETURNING id
     """
     with get_connection() as conn:
-        row = conn.execute(query, (filename, original_name, size, file_type)).fetchone()
+        row = conn.execute(
+            query, (filename, original_name, size, file_type, image_hash)
+        ).fetchone()
     return row[0]
 
 def get_images_page(page: int, per_page: int):
@@ -50,9 +52,21 @@ def get_images_page(page: int, per_page: int):
     return items, total, page, pages
 
 
-def delete_image(image_id: int) -> str | None:
+def delete_image(image_id: int) -> tuple[str, bool] | None:
     with get_connection() as conn:
         row = conn.execute(
             "DELETE FROM images WHERE id = %s RETURNING filename", (image_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        remaining = conn.execute(
+            "SELECT COUNT(*) FROM images WHERE filename = %s", (row[0],)
+        ).fetchone()[0]
+    return row[0], remaining == 0
+
+def find_filename_by_hash(image_hash: str) -> str | None:
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT filename FROM images WHERE image_hash = %s LIMIT 1", (image_hash,)
         ).fetchone()
     return row[0] if row else None

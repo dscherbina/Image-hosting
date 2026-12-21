@@ -1,3 +1,4 @@
+import hashlib
 import logging
 from http.server import BaseHTTPRequestHandler
 
@@ -31,20 +32,44 @@ def upload(request: BaseHTTPRequestHandler):
         request.send_json({"error": error}, 400)
         return
 
-    filename = unique_name(original_name)
-    file_type = extract_extension(original_name)
-    path = config.IMAGES_DIR / filename
-    path.write_bytes(data)
+    image_hash = hashlib.sha256(data).hexdigest()
 
     try:
-        image_id = db.save_metadata(filename, original_name, len(data), file_type)
+        existing_filename = db.find_filename_by_hash(image_hash)
     except Exception:
-        path.unlink(missing_ok=True)
-        logging.exception(f"Не вдалося записати метадані для {filename}, файл видалено")
+        logging.exception(f"Не вдалося перевірити хеш для {original_name}")
         request.send_json({"error": "Помилка бази даних, файл не збережено"}, 500)
         return
 
-    logging.info(f"Зображення {filename} завантажено (оригінал: {original_name}, id: {image_id})")
+    created = existing_filename is None
+    if created:
+        filename = unique_name(original_name)
+        path = config.IMAGES_DIR / filename
+        path.write_bytes(data)
+    else:
+        filename = existing_filename
+        path = config.IMAGES_DIR / filename
+        if not path.exists():
+            path.write_bytes(data)
+
+    file_type = extract_extension(filename)
+
+    try:
+        image_id = db.save_metadata(filename, original_name, len(data), file_type, image_hash)
+    except Exception:
+        if created:
+            path.unlink(missing_ok=True)
+        logging.exception(f"Не вдалося записати метадані для {filename}")
+        request.send_json({"error": "Помилка бази даних, файл не збережено"}, 500)
+        return
+
+    if created:
+        logging.info(f"Зображення {filename} завантажено (оригінал: {original_name}, id: {image_id})")
+    else:
+        logging.info(
+            f"Зображення {original_name} уже є на диску як {filename}, новий файл не створено (id: {image_id})"
+        )
+
     request.send_json(
         {
             "id": image_id,
@@ -87,11 +112,20 @@ def images_list(request: BaseHTTPRequestHandler):
 
 def delete_image(request: BaseHTTPRequestHandler):
     image_id = int(request.params["id"])
-    filename = db.delete_image(image_id)
+    result = db.delete_image(image_id)
 
-    if filename is None:
+    if result is None:
         logging.error(f"Видалення: зображення з id {image_id} не знайдено")
         request.send_json({"error": "Зображення не знайдено"}, 404)
+        return
+
+    filename, no_references_left = result
+
+    if not no_references_left:
+        logging.info(
+            f"Запис {image_id} видалено, файл {filename} залишено: на нього посилаються інші записи"
+        )
+        request.send_json({"success": True})
         return
 
     try:
