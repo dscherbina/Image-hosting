@@ -56,18 +56,30 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
+class ActionFormatter(logging.Formatter):
+    ACTIONS = {
+        logging.INFO: "Успіх",
+        logging.WARNING: "Попередження",
+        logging.ERROR: "Помилка",
+        logging.CRITICAL: "Помилка",
+    }
+
+    def format(self, record):
+        record.action = self.ACTIONS.get(record.levelno, record.levelname)
+        return super().format(record)
+
+
 def setup_logging():
     config.LOGS_DIR.mkdir(parents=True, exist_ok=True)
-    logging.basicConfig(
-        level=logging.INFO,
-        format="[%(asctime)s] %(levelname)s: %(message)s",
-        datefmt="%Y-%m-%d %H:%M:%S",
-        handlers=[
-            logging.FileHandler(config.LOG_FILE, encoding="utf-8"),
-            logging.StreamHandler(),
-        ],
+    formatter = ActionFormatter(
+        "[%(asctime)s] %(action)s: %(message)s",
+        "%Y-%m-%d %H:%M:%S",
     )
-
+    file_handler = logging.FileHandler(config.LOG_FILE, encoding="utf-8")
+    stream_handler = logging.StreamHandler()
+    file_handler.setFormatter(formatter)
+    stream_handler.setFormatter(formatter)
+    logging.basicConfig(level=logging.INFO, handlers=[file_handler, stream_handler])
 
 def main():
     setup_logging()
