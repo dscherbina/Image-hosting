@@ -170,3 +170,42 @@ def popular_images(request: BaseHTTPRequestHandler):
 
     images = db.get_popular(limit)
     request.send_json({"items": [serialize_image(image) for image in images]})
+
+def stats(request: BaseHTTPRequestHandler):
+    data = db.get_stats()
+    request.send_json(
+        {
+            "total_files": data["total_files"],
+            "total_size_bytes": data["total_size"],
+            "total_size_kb": round(data["total_size"] / 1024, 1),
+            "by_type": [
+                {
+                    "file_type": item["file_type"],
+                    "count": item["count"],
+                    "size_bytes": item["size"],
+                    "size_kb": round(item["size"] / 1024, 1),
+                }
+                for item in data["by_type"]
+            ],
+        }
+    )
+
+
+def image_stats(request: BaseHTTPRequestHandler):
+    image_id = int(request.params["id"])
+    data = db.get_image_stats(image_id)
+
+    if data is None:
+        logging.error(f"Статистика: зображення з id {image_id} не знайдено")
+        request.send_json({"error": "Зображення не знайдено"}, 404)
+        return
+
+    request.send_json(
+        {
+            "id": image_id,
+            "views": data["views"],
+            "upload_time": data["upload_time"].strftime("%Y-%m-%d %H:%M:%S"),
+            "size_bytes": data["size"],
+            "size_kb": round(data["size"] / 1024, 1),
+        }
+    )

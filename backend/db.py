@@ -103,3 +103,29 @@ def get_popular(limit: int) -> list[dict]:
     with get_connection() as conn:
         rows = conn.execute(query, (limit,)).fetchall()
     return [image_from_row(row) for row in rows]
+
+def get_stats() -> dict:
+    query = """
+        SELECT file_type, COUNT(*), COALESCE(SUM(size), 0)
+        FROM images
+        GROUP BY file_type
+        ORDER BY file_type
+    """
+    with get_connection() as conn:
+        rows = conn.execute(query).fetchall()
+
+    by_type = [{"file_type": row[0], "count": row[1], "size": row[2]} for row in rows]
+    return {
+        "total_files": sum(item["count"] for item in by_type),
+        "total_size": sum(item["size"] for item in by_type),
+        "by_type": by_type,
+    }
+
+
+def get_image_stats(image_id: int) -> dict | None:
+    query = "SELECT views, upload_time, size FROM images WHERE id = %s"
+    with get_connection() as conn:
+        row = conn.execute(query, (image_id,)).fetchone()
+    if row is None:
+        return None
+    return {"views": row[0], "upload_time": row[1], "size": row[2]}
