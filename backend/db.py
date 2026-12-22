@@ -75,3 +75,31 @@ def delete_image(image_id: int) -> tuple[str, bool] | None:
 def find_filename_by_hash(conn, image_hash: str) -> str | None:
     row = conn.execute("SELECT filename FROM images WHERE image_hash = %s LIMIT 1", (image_hash,)).fetchone()
     return row[0] if row else None
+
+IMAGE_COLUMNS = "id, filename, original_name, size, upload_time, file_type, views"
+
+
+def image_from_row(row) -> dict:
+    return {
+        "id": row[0],
+        "filename": row[1],
+        "original_name": row[2],
+        "size": row[3],
+        "upload_time": row[4],
+        "file_type": row[5],
+        "views": row[6],
+    }
+
+
+def increment_views(image_id: int) -> dict | None:
+    query = f"UPDATE images SET views = views + 1 WHERE id = %s RETURNING {IMAGE_COLUMNS}"
+    with get_connection() as conn:
+        row = conn.execute(query, (image_id,)).fetchone()
+    return image_from_row(row) if row else None
+
+
+def get_popular(limit: int) -> list[dict]:
+    query = f"SELECT {IMAGE_COLUMNS} FROM images ORDER BY views DESC, id DESC LIMIT %s"
+    with get_connection() as conn:
+        rows = conn.execute(query, (limit,)).fetchall()
+    return [image_from_row(row) for row in rows]

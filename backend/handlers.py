@@ -10,6 +10,18 @@ from validators import extract_extension, unique_name, validate
 def health(request: BaseHTTPRequestHandler):
     request.send_json({"success": True})
 
+def serialize_image(image: dict) -> dict:
+    return {
+        "id": image["id"],
+        "filename": image["filename"],
+        "original_name": image["original_name"],
+        "size_kb": round(image["size"] / 1024, 1),
+        "upload_time": image["upload_time"].strftime("%Y-%m-%d %H:%M:%S"),
+        "file_type": image["file_type"],
+        "views": image["views"],
+        "url": f"/images/{image['filename']}",
+    }
+
 
 def upload(request: BaseHTTPRequestHandler):
     length = int(request.headers.get("Content-Length") or 0)
@@ -136,3 +148,25 @@ def delete_image(request: BaseHTTPRequestHandler):
         logging.info(f"Зображення {filename} (id {image_id}) видалено")
 
     request.send_json({"success": True})
+
+def image_info(request: BaseHTTPRequestHandler):
+    image_id = int(request.params["id"])
+    image = db.increment_views(image_id)
+
+    if image is None:
+        logging.error(f"Перегляд: зображення з id {image_id} не знайдено")
+        request.send_json({"error": "Зображення не знайдено"}, 404)
+        return
+
+    request.send_json(serialize_image(image))
+
+
+def popular_images(request: BaseHTTPRequestHandler):
+    try:
+        limit = int(request.query.get("limit", ["5"])[0])
+    except ValueError:
+        limit = 5
+    limit = min(max(limit, 1), 50)
+
+    images = db.get_popular(limit)
+    request.send_json({"items": [serialize_image(image) for image in images]})
