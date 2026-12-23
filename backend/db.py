@@ -26,32 +26,45 @@ def save_metadata(conn, filename: str, original_name: str, size: int, file_type:
     ).fetchone()
     return row[0]
 
-def get_images_page(page: int, per_page: int):
-    query = """
-        SELECT id, filename, original_name, size, upload_time, file_type
-        FROM images
-        ORDER BY upload_time DESC, id DESC
-        LIMIT %s OFFSET %s
-    """
+def escape_like(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def build_where(filters: dict) -> tuple[str, list]:
+    conditions = []
+    params = []
+
+    if filters.get("search"):
+        conditions.append("original_name ILIKE %s")
+        params.append(f"%{escape_like(filters['search'])}%")
+    if filters.get("file_type"):
+        conditions.append("file_type = %s")
+        params.append(filters["file_type"])
+    if filters.get("date_from"):
+        conditions.append("upload_time >= %s")
+        params.append(filters["date_from"])
+    if filters.get("date_to"):
+        conditions.append("upload_time <= %s")
+        params.append(filters["date_to"])
+
+    where = " WHERE " + " AND ".join(conditions) if conditions else ""
+    return where, params
+
+
+def search_images(filters: dict, page: int, per_page: int):
+    where, params = build_where(filters)
+
     with get_connection() as conn:
-        total = conn.execute("SELECT COUNT(*) FROM images").fetchone()[0]
+        total = conn.execute(f"SELECT COUNT(*) FROM images{where}", params).fetchone()[0]
         pages = max(1, -(-total // per_page))
         page = min(max(page, 1), pages)
-        rows = conn.execute(query, (per_page, (page - 1) * per_page)).fetchall()
+        query = (
+            f"SELECT {IMAGE_COLUMNS} FROM images{where} "
+            "ORDER BY upload_time DESC, id DESC LIMIT %s OFFSET %s"
+        )
+        rows = conn.execute(query, params + [per_page, (page - 1) * per_page]).fetchall()
 
-    items = [
-        {
-            "id": row[0],
-            "filename": row[1],
-            "original_name": row[2],
-            "size": row[3],
-            "upload_time": row[4],
-            "file_type": row[5],
-        }
-        for row in rows
-    ]
-    return items, total, page, pages
-
+    return [image_from_row(row) for row in rows], total, page, pages
 
 def delete_image(image_id: int) -> tuple[str, bool] | None:
     with get_connection() as conn:

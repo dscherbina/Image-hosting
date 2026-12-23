@@ -6,6 +6,7 @@ import config
 import db
 from multipart import parse_file
 from validators import extract_extension, unique_name, validate
+from datetime import datetime, time
 
 def health(request: BaseHTTPRequestHandler):
     request.send_json({"success": True})
@@ -22,6 +23,11 @@ def serialize_image(image: dict) -> dict:
         "url": f"/images/{image['filename']}",
     }
 
+def parse_date(value: str, end_of_day: bool = False) -> datetime:
+    day = datetime.strptime(value, "%Y-%m-%d")
+    if end_of_day:
+        return datetime.combine(day.date(), time.max)
+    return day
 
 def upload(request: BaseHTTPRequestHandler):
     length = int(request.headers.get("Content-Length") or 0)
@@ -93,34 +99,40 @@ def upload(request: BaseHTTPRequestHandler):
     )
 
 def images_list(request: BaseHTTPRequestHandler):
+    def param(name: str) -> str:
+        return request.query.get(name, [""])[0].strip()
+
     try:
-        page = int(request.query.get("page", ["1"])[0])
+        page = int(param("page") or "1")
     except ValueError:
         page = 1
 
-    rows, total, page, pages = db.get_images_page(page, config.PER_PAGE)
-    items = [
-        {
-            "id": row["id"],
-            "filename": row["filename"],
-            "original_name": row["original_name"],
-            "size_kb": round(row["size"] / 1024, 1),
-            "upload_time": row["upload_time"].strftime("%Y-%m-%d %H:%M:%S"),
-            "file_type": row["file_type"],
-            "url": f"/images/{row['filename']}",
-        }
-        for row in rows
-    ]
+    filters = {}
+    if param("search"):
+        filters["search"] = param("search")
+    if param("file_type"):
+        filters["file_type"] = param("file_type").lower().lstrip(".")
+
+    try:
+        if param("date_from"):
+            filters["date_from"] = parse_date(param("date_from"))
+        if param("date_to"):
+            filters["date_to"] = parse_date(param("date_to"), end_of_day=True)
+    except ValueError:
+        logging.error("Список: некоректна дата у фільтрі (очікується РРРР-ММ-ДД)")
+        request.send_json({"error": "Некоректна дата, формат РРРР-ММ-ДД"}, 400)
+        return
+
+    images, total, page, pages = db.search_images(filters, page, config.PER_PAGE)
     request.send_json(
         {
-            "items": items,
+            "items": [serialize_image(image) for image in images],
             "total": total,
             "page": page,
             "pages": pages,
             "per_page": config.PER_PAGE,
         }
     )
-
 
 def delete_image(request: BaseHTTPRequestHandler):
     image_id = int(request.params["id"])
