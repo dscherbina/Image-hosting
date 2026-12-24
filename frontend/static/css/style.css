@@ -417,3 +417,52 @@ body {
     color: #333;
 }
 
+
+
+
+.images {
+    max-width: 1100px;
+}
+
+.filters {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
+    margin-bottom: 24px;
+}
+
+.filters__input {
+    height: 40px;
+    padding: 0 12px;
+    border: 1px solid rgb(0, 96, 255);
+    border-radius: 7px;
+    background-color: #fff;
+    color: #333;
+    font-size: 14px;
+    font-family: inherit;
+}
+
+.filters__btn {
+    height: 40px;
+    padding: 0 16px;
+    border: 1px solid rgb(0, 96, 255);
+    border-radius: 7px;
+    background-color: rgb(0, 96, 255);
+    color: #fff;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.filters__btn--ghost {
+    background-color: #fff;
+    color: rgb(0, 96, 255);
+}
+
+.images__delete {
+    white-space: nowrap;
+}
+
+.images__table th:nth-child(6) {
+    white-space: nowrap;
+}

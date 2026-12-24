@@ -24,6 +24,20 @@
         <button class="upload__tab upload__tab--active" id="images-tab-btn">Зображення</button>
     </nav>
     <section class="images">
+        <form class="filters" id="filters">
+            <input class="filters__input" type="text" id="filter-search" placeholder="Пошук за назвою">
+            <select class="filters__input" id="filter-type">
+                <option value="">Усі типи</option>
+                <option value="jpg">jpg</option>
+                <option value="jpeg">jpeg</option>
+                <option value="png">png</option>
+                <option value="gif">gif</option>
+            </select>
+            <input class="filters__input" type="date" id="filter-from" title="Завантажено від">
+            <input class="filters__input" type="date" id="filter-to" title="Завантажено до">
+            <button class="filters__btn" type="submit">Шукати</button>
+            <button class="filters__btn filters__btn--ghost" type="button" id="filter-reset">Скинути</button>
+        </form>
         <p class="upload__error" id="list-error" hidden></p>
         <p class="images__empty" id="empty" hidden>Немає завантажених зображень</p>
         <div class="images__wrap" id="table-wrap" hidden>
@@ -35,6 +49,7 @@
                         <th>Розмір (КБ)</th>
                         <th>Дата завантаження</th>
                         <th>Тип файлу</th>
+                        <th>Перегляди</th>
                         <th></th>
                     </tr>
                 </thead>

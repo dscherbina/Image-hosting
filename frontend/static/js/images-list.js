@@ -7,7 +7,25 @@ const prevButton = document.getElementById('prev');
 const nextButton = document.getElementById('next');
 const pageInfo = document.getElementById('page-info');
 
-let currentPage = Number(new URLSearchParams(window.location.search).get('page')) || 1;
+const form = document.getElementById('filters');
+const searchInput = document.getElementById('filter-search');
+const typeSelect = document.getElementById('filter-type');
+const fromInput = document.getElementById('filter-from');
+const toInput = document.getElementById('filter-to');
+
+const urlParams = new URLSearchParams(window.location.search);
+let currentPage = Number(urlParams.get('page')) || 1;
+let currentFilters = {
+    search: urlParams.get('search') || '',
+    file_type: urlParams.get('file_type') || '',
+    date_from: urlParams.get('date_from') || '',
+    date_to: urlParams.get('date_to') || '',
+};
+
+searchInput.value = currentFilters.search;
+typeSelect.value = currentFilters.file_type;
+fromInput.value = currentFilters.date_from;
+toInput.value = currentFilters.date_to;
 
 document.getElementById('upload-tab-btn').addEventListener('click', () => {
     window.location.href = '/upload';
@@ -15,6 +33,21 @@ document.getElementById('upload-tab-btn').addEventListener('click', () => {
 document.getElementById('images-tab-btn').addEventListener('click', () => {
     window.location.href = '/images-list';
 });
+
+function hasFilters() {
+    return Object.values(currentFilters).some(Boolean);
+}
+
+function queryString(page) {
+    const query = new URLSearchParams();
+    query.set('page', page);
+    for (const [key, value] of Object.entries(currentFilters)) {
+        if (value) {
+            query.set(key, value);
+        }
+    }
+    return query.toString();
+}
 
 function cell(text) {
     const td = document.createElement('td');
@@ -31,6 +64,7 @@ function buildRow(image) {
     link.target = '_blank';
     link.className = 'images__link';
     link.textContent = image.filename;
+    link.addEventListener('click', () => registerView(image.id));
     fileCell.appendChild(link);
 
     const actionCell = document.createElement('td');
@@ -46,6 +80,7 @@ function buildRow(image) {
         cell(image.size_kb),
         cell(image.upload_time),
         cell(image.file_type),
+        cell(image.views),
         actionCell,
     );
     return row;
@@ -61,23 +96,27 @@ async function load(page) {
 
     let response;
     try {
-        response = await fetch(`/api/images?page=${page}`);
+        response = await fetch(`/api/images?${queryString(page)}`);
     } catch {
         showError('Не вдалося зʼєднатися із сервером');
         return;
     }
     if (!response.ok) {
-        showError(`Помилка ${response.status}`);
+        const data = await response.json().catch(() => ({}));
+        showError(data.error || `Помилка ${response.status}`);
         return;
     }
 
     const data = await response.json();
     currentPage = data.page;
-    history.replaceState(null, '', `/images-list?page=${currentPage}`);
+    history.replaceState(null, '', `/images-list?${queryString(currentPage)}`);
 
     if (data.total === 0) {
         tableWrap.hidden = true;
         pagination.hidden = true;
+        emptyBox.textContent = hasFilters()
+            ? 'Нічого не знайдено за вказаними фільтрами'
+            : 'Немає завантажених зображень';
         emptyBox.hidden = false;
         return;
     }
@@ -91,8 +130,17 @@ async function load(page) {
     nextButton.disabled = data.page >= data.pages;
 }
 
+async function registerView(id) {
+    try {
+        await fetch(`/api/images/${id}`);
+    } catch {
+        return;
+    }
+    load(currentPage);
+}
+
 async function deleteImage(id) {
-    if (!confirm('Видалити це зображення?')) {
+    if (!confirm('Перемістити це зображення до кошика?')) {
         return;
     }
     const response = await fetch(`/api/images/${id}`, { method: 'DELETE' });
@@ -103,6 +151,27 @@ async function deleteImage(id) {
     }
     load(currentPage);
 }
+
+form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (fromInput.value && toInput.value && fromInput.value > toInput.value) {
+        showError('Дата «від» пізніша за дату «до»');
+        return;
+    }
+    currentFilters = {
+        search: searchInput.value.trim(),
+        file_type: typeSelect.value,
+        date_from: fromInput.value,
+        date_to: toInput.value,
+    };
+    load(1);
+});
+
+document.getElementById('filter-reset').addEventListener('click', () => {
+    form.reset();
+    currentFilters = { search: '', file_type: '', date_from: '', date_to: '' };
+    load(1);
+});
 
 prevButton.addEventListener('click', () => load(currentPage - 1));
 nextButton.addEventListener('click', () => load(currentPage + 1));
