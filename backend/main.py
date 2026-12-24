@@ -14,8 +14,11 @@ ROUTES = [
     ("GET", r"/api/images/popular", handlers.popular_images),
     ("GET", r"/api/images/(?P<id>\d+)", handlers.image_info),
     ("GET", r"/api/images/(?P<id>\d+)/stats", handlers.image_stats),
+    ("POST", r"/api/images/(?P<id>\d+)/restore", handlers.restore_image),
     ("DELETE", r"/api/images/(?P<id>\d+)", handlers.delete_image),
+    ("GET", r"/api/trash", handlers.trash_list),
     ("GET", r"/api/stats", handlers.stats),
+    ("DELETE", r"/api/trash", handlers.purge_trash),
 ]
 
 

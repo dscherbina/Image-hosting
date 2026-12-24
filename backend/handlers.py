@@ -12,6 +12,7 @@ def health(request: BaseHTTPRequestHandler):
     request.send_json({"success": True})
 
 def serialize_image(image: dict) -> dict:
+    deleted_at = image["deleted_at"]
     return {
         "id": image["id"],
         "filename": image["filename"],
@@ -20,6 +21,7 @@ def serialize_image(image: dict) -> dict:
         "upload_time": image["upload_time"].strftime("%Y-%m-%d %H:%M:%S"),
         "file_type": image["file_type"],
         "views": image["views"],
+        "deleted_at": deleted_at.strftime("%Y-%m-%d %H:%M:%S") if deleted_at else None,
         "url": f"/images/{image['filename']}",
     }
 
@@ -136,29 +138,14 @@ def images_list(request: BaseHTTPRequestHandler):
 
 def delete_image(request: BaseHTTPRequestHandler):
     image_id = int(request.params["id"])
-    result = db.delete_image(image_id)
+    filename = db.soft_delete(image_id)
 
-    if result is None:
+    if filename is None:
         logging.error(f"Видалення: зображення з id {image_id} не знайдено")
         request.send_json({"error": "Зображення не знайдено"}, 404)
         return
 
-    filename, no_references_left = result
-
-    if not no_references_left:
-        logging.info(
-            f"Запис {image_id} видалено, файл {filename} залишено: на нього посилаються інші записи"
-        )
-        request.send_json({"success": True})
-        return
-
-    try:
-        (config.IMAGES_DIR / filename).unlink()
-    except FileNotFoundError:
-        logging.warning(f"Видалення: файл {filename} (id {image_id}) відсутній на диску")
-    else:
-        logging.info(f"Зображення {filename} (id {image_id}) видалено")
-
+    logging.info(f"Зображення {filename} (id {image_id}) переміщено до кошика")
     request.send_json({"success": True})
 
 def image_info(request: BaseHTTPRequestHandler):
@@ -219,5 +206,58 @@ def image_stats(request: BaseHTTPRequestHandler):
             "upload_time": data["upload_time"].strftime("%Y-%m-%d %H:%M:%S"),
             "size_bytes": data["size"],
             "size_kb": round(data["size"] / 1024, 1),
+        }
+    )
+
+def trash_list(request: BaseHTTPRequestHandler):
+    try:
+        page = int(request.query.get("page", ["1"])[0])
+    except ValueError:
+        page = 1
+
+    images, total, page, pages = db.get_deleted(page, config.PER_PAGE)
+    request.send_json(
+        {
+            "items": [serialize_image(image) for image in images],
+            "total": total,
+            "page": page,
+            "pages": pages,
+            "per_page": config.PER_PAGE,
+        }
+    )
+
+
+def restore_image(request: BaseHTTPRequestHandler):
+    image_id = int(request.params["id"])
+    filename = db.restore_image(image_id)
+
+    if filename is None:
+        logging.error(f"Відновлення: зображення з id {image_id} немає в кошику")
+        request.send_json({"error": "Зображення немає в кошику"}, 404)
+        return
+
+    logging.info(f"Зображення {filename} (id {image_id}) відновлено з кошика")
+    request.send_json({"success": True})
+
+def purge_trash(request: BaseHTTPRequestHandler):
+    deleted_records, orphaned = db.purge_deleted()
+
+    deleted_files = 0
+    for filename in orphaned:
+        try:
+            (config.IMAGES_DIR / filename).unlink()
+        except FileNotFoundError:
+            logging.warning(f"Очищення кошика: файл {filename} відсутній на диску")
+        else:
+            deleted_files += 1
+
+    logging.info(
+        f"Кошик очищено: видалено записів {deleted_records}, файлів {deleted_files}"
+    )
+    request.send_json(
+        {
+            "success": True,
+            "deleted_records": deleted_records,
+            "deleted_files": deleted_files,
         }
     )

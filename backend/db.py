@@ -31,7 +31,7 @@ def escape_like(value: str) -> str:
 
 
 def build_where(filters: dict) -> tuple[str, list]:
-    conditions = []
+    conditions = ["deleted_at IS NULL"]
     params = []
 
     if filters.get("search"):
@@ -47,8 +47,7 @@ def build_where(filters: dict) -> tuple[str, list]:
         conditions.append("upload_time <= %s")
         params.append(filters["date_to"])
 
-    where = " WHERE " + " AND ".join(conditions) if conditions else ""
-    return where, params
+    return " WHERE " + " AND ".join(conditions), params
 
 
 def search_images(filters: dict, page: int, per_page: int):
@@ -66,30 +65,46 @@ def search_images(filters: dict, page: int, per_page: int):
 
     return [image_from_row(row) for row in rows], total, page, pages
 
-def delete_image(image_id: int) -> tuple[str, bool] | None:
+def soft_delete(image_id: int) -> str | None:
+    query = (
+        "UPDATE images SET deleted_at = NOW() "
+        "WHERE id = %s AND deleted_at IS NULL RETURNING filename"
+    )
     with get_connection() as conn:
-        found = conn.execute(
-            "SELECT image_hash FROM images WHERE id = %s", (image_id,)
-        ).fetchone()
-        if found is None:
-            return None
-        if found[0]:
-            lock_hash(conn, found[0])
-        row = conn.execute(
-            "DELETE FROM images WHERE id = %s RETURNING filename", (image_id,)
-        ).fetchone()
-        if row is None:
-            return None
-        remaining = conn.execute(
-            "SELECT COUNT(*) FROM images WHERE filename = %s", (row[0],)
+        row = conn.execute(query, (image_id,)).fetchone()
+    return row[0] if row else None
+
+
+def restore_image(image_id: int) -> str | None:
+    query = (
+        "UPDATE images SET deleted_at = NULL "
+        "WHERE id = %s AND deleted_at IS NOT NULL RETURNING filename"
+    )
+    with get_connection() as conn:
+        row = conn.execute(query, (image_id,)).fetchone()
+    return row[0] if row else None
+
+
+def get_deleted(page: int, per_page: int):
+    with get_connection() as conn:
+        total = conn.execute(
+            "SELECT COUNT(*) FROM images WHERE deleted_at IS NOT NULL"
         ).fetchone()[0]
-    return row[0], remaining == 0
+        pages = max(1, -(-total // per_page))
+        page = min(max(page, 1), pages)
+        query = (
+            f"SELECT {IMAGE_COLUMNS} FROM images WHERE deleted_at IS NOT NULL "
+            "ORDER BY deleted_at DESC, id DESC LIMIT %s OFFSET %s"
+        )
+        rows = conn.execute(query, (per_page, (page - 1) * per_page)).fetchall()
+
+    return [image_from_row(row) for row in rows], total, page, pages
 
 def find_filename_by_hash(conn, image_hash: str) -> str | None:
     row = conn.execute("SELECT filename FROM images WHERE image_hash = %s LIMIT 1", (image_hash,)).fetchone()
     return row[0] if row else None
 
-IMAGE_COLUMNS = "id, filename, original_name, size, upload_time, file_type, views"
+IMAGE_COLUMNS = "id, filename, original_name, size, upload_time, file_type, views, deleted_at"
 
 
 def image_from_row(row) -> dict:
@@ -101,26 +116,35 @@ def image_from_row(row) -> dict:
         "upload_time": row[4],
         "file_type": row[5],
         "views": row[6],
+        "deleted_at": row[7],
     }
 
 
 def increment_views(image_id: int) -> dict | None:
-    query = f"UPDATE images SET views = views + 1 WHERE id = %s RETURNING {IMAGE_COLUMNS}"
+    query = (
+        "UPDATE images SET views = views + 1 "
+        f"WHERE id = %s AND deleted_at IS NULL RETURNING {IMAGE_COLUMNS}"
+    )
     with get_connection() as conn:
         row = conn.execute(query, (image_id,)).fetchone()
     return image_from_row(row) if row else None
 
 
 def get_popular(limit: int) -> list[dict]:
-    query = f"SELECT {IMAGE_COLUMNS} FROM images ORDER BY views DESC, id DESC LIMIT %s"
+    query = (
+        f"SELECT {IMAGE_COLUMNS} FROM images WHERE deleted_at IS NULL "
+        "ORDER BY views DESC, id DESC LIMIT %s"
+    )
     with get_connection() as conn:
         rows = conn.execute(query, (limit,)).fetchall()
     return [image_from_row(row) for row in rows]
+
 
 def get_stats() -> dict:
     query = """
         SELECT file_type, COUNT(*), COALESCE(SUM(size), 0)
         FROM images
+        WHERE deleted_at IS NULL
         GROUP BY file_type
         ORDER BY file_type
     """
@@ -136,9 +160,35 @@ def get_stats() -> dict:
 
 
 def get_image_stats(image_id: int) -> dict | None:
-    query = "SELECT views, upload_time, size FROM images WHERE id = %s"
+    query = "SELECT views, upload_time, size FROM images WHERE id = %s AND deleted_at IS NULL"
     with get_connection() as conn:
         row = conn.execute(query, (image_id,)).fetchone()
     if row is None:
         return None
     return {"views": row[0], "upload_time": row[1], "size": row[2]}
+
+def purge_deleted() -> tuple[int, list[str]]:
+    with get_connection() as conn:
+        hashes = conn.execute(
+            "SELECT DISTINCT image_hash FROM images "
+            "WHERE deleted_at IS NOT NULL AND image_hash IS NOT NULL "
+            "ORDER BY image_hash"
+        ).fetchall()
+        for row in hashes:
+            lock_hash(conn, row[0])
+
+        rows = conn.execute(
+            "DELETE FROM images WHERE deleted_at IS NOT NULL RETURNING filename"
+        ).fetchall()
+        filenames = sorted({row[0] for row in rows})
+
+        still_used = set()
+        if filenames:
+            used = conn.execute(
+                "SELECT DISTINCT filename FROM images WHERE filename = ANY(%s)",
+                (filenames,),
+            ).fetchall()
+            still_used = {row[0] for row in used}
+
+    orphaned = [name for name in filenames if name not in still_used]
+    return len(rows), orphaned
